@@ -9,7 +9,9 @@ import {
   bridgeReporter, encodeAppReport, EvotBridgeAppAdapter, startAppBridge,
   type AppReport,
 } from '../src/app.js'
-import { createSessionAdapter, EvotBridgeAdapter, isAppTerminal, runAdapter } from '../src/index.js'
+import {
+  createSessionAdapter, EvotBridgeAdapter, isAppTerminal, isOrcaTerminal, runAdapter,
+} from '../src/index.js'
 import { spawnCommand } from '../src/process.js'
 
 const executable = fileURLToPath(new URL('../bin/evot-bridge', import.meta.url))
@@ -91,6 +93,56 @@ describe('herdr-app lifecycle', () => {
     expect(isAppTerminal({ HC_TERMINAL_ID: 't3', HERDR_PANE_ID: 'w1:p1' })).toBe(false)
     expect(isAppTerminal({ HC_TERMINAL_ID: ' ' })).toBe(false)
     expect(createSessionAdapter({ HERDR_PANE_ID: 'w1:p1' })).toBeInstanceOf(EvotBridgeAdapter)
+  })
+})
+
+describe('Orca lifecycle', () => {
+  function orcaRecorder() {
+    const reports: AppReport[] = []
+    const adapter = new EvotBridgeAppAdapter(async report => { reports.push(report); return true }, 0n, 'orca')
+    return { adapter, reports }
+  }
+
+  test('reports done/error turn results and approvals as permission blocks', async () => {
+    const { adapter, reports } = orcaRecorder()
+    await runAdapter(lines(
+      event('session_started'), event('run_started'),
+      event('state_changed', { state: 'blocked', message: 'Approve?' }),
+      event('state_changed', { state: 'working' }),
+      event('run_finished'), event('run_started'),
+      event('run_failed', { message: 'boom' }), event('session_ended'),
+    ), adapter)
+    expect(reports.map(r => [r.state, r.kind, r.message])).toEqual([
+      ['idle', undefined, undefined], ['working', undefined, undefined],
+      ['blocked', 'permission', 'Approve?'], ['working', undefined, undefined],
+      ['done', undefined, undefined], ['working', undefined, undefined],
+      ['error', undefined, 'boom'], ['clear', undefined, undefined],
+    ])
+    expect(encodeAppReport(reports[2]!)).toBe(
+      `\x1b]7501;state=blocked:kind=permission:app=evot:msg=${Buffer.from('Approve?').toString('base64')}\x1b\\`,
+    )
+    expect(encodeAppReport(reports[4]!)).toBe(osc('done'))
+  })
+
+  test('detects Orca terminals; nested Herdr and hc terminals win', () => {
+    expect(isOrcaTerminal({ ORCA_PANE_KEY: 'tab:leaf' })).toBe(true)
+    expect(isOrcaTerminal({ ORCA_PANE_KEY: ' ' })).toBe(false)
+    expect(isOrcaTerminal({ ORCA_PANE_KEY: 'tab:leaf', HERDR_PANE_ID: 'w1:p1' })).toBe(false)
+    expect(isOrcaTerminal({ ORCA_PANE_KEY: 'tab:leaf', HC_TERMINAL_ID: 't1' })).toBe(false)
+    expect(isAppTerminal({ ORCA_PANE_KEY: 'tab:leaf' })).toBe(false)
+    expect(createSessionAdapter({ ORCA_PANE_KEY: 'tab:leaf', HERDR_PANE_ID: 'w1:p1' }))
+      .toBeInstanceOf(EvotBridgeAdapter)
+  })
+
+  test('the herdr-app profile never emits Orca-only states or kinds', async () => {
+    const { adapter, reports } = recorder()
+    await runAdapter(lines(
+      event('run_started'), event('state_changed', { state: 'blocked' }),
+      event('run_finished'), event('run_failed'),
+    ), adapter)
+    expect(reports.map(r => [r.state, r.kind])).toEqual([
+      ['working', undefined], ['blocked', undefined], ['idle', undefined], ['clear', undefined],
+    ])
   })
 })
 
@@ -244,10 +296,12 @@ open(os.environ['CAPTURE'], 'wb').write(output)
 sys.exit(os.waitstatus_to_exitcode(status))
 `
   try {
-    for (const mode of ['wrapper', 'stale-legacy-hook', 'plain-hook']) {
-      const wrapper = mode !== 'plain-hook'
+    for (const mode of ['wrapper', 'stale-legacy-hook', 'plain-hook', 'orca-wrapper', 'orca-plain-hook']) {
+      const wrapper = !mode.endsWith('plain-hook')
+      const orca = mode.startsWith('orca')
       const env = {
-        ...process.env, HERDR_PANE_ID: '', HC_TERMINAL_ID: 'test-pty',
+        ...process.env, HERDR_PANE_ID: '', HC_TERMINAL_ID: orca ? '' : 'test-pty',
+        ORCA_PANE_KEY: orca ? 'test-tab:test-leaf' : '',
         EVOT_BIN_PATH: evot, EVOT_SESSION_HOOK: mode === 'stale-legacy-hook'
           ? join(directory, 'removed', 'evot-herdr') : wrapper ? '' : executable,
         EVOT_BRIDGE_APP_SOCKET: '', EVOT_BRIDGE_APP_TERMINAL_ID: '',
@@ -258,7 +312,8 @@ sys.exit(os.waitstatus_to_exitcode(status))
         env, stdio: 'ignore',
       })
       expect(await exited).toBe(23)
-      expect(await readFile(capture, 'utf8')).toBe(osc('idle') + osc('working') + osc('idle') + osc('clear'))
+      expect(await readFile(capture, 'utf8'))
+        .toBe(osc('idle') + osc('working') + osc(orca ? 'done' : 'idle') + osc('clear'))
     }
   } finally { await rm(directory, { recursive: true, force: true }) }
 }, 10_000)

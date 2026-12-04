@@ -2,6 +2,9 @@
 
 ## 0.3.0 (unreleased)
 
+- Support Orca terminals: detect `ORCA_PANE_KEY` and report OSC 7501 `working`, `blocked` with `kind=permission`, `done`, and `error` with `app=evot`, so Orca shows evot as working, waiting, and done. Nested Herdr panes and `hc` terminals take precedence; herdr-app reports are unchanged.
+- Add opt-in `evot-bridge models sync --watch` to discover native evot ACP models periodically and maintain a T3 Local ACP provider's custom-model compatibility list without changing evot or normal ACP stdio.
+- Persist versioned model history, validate historical IDs through native evot, and retain only aliases for the same currently served model. Back up settings, preserve user custom models, and keep the last successful catalog on discovery failures.
 - Shorten README to installation and integration quick starts; move detailed setup, configuration/migration, protocol, and development reference into `docs/`.
 - Ship documentation with the package and validate local links/anchors in CI, source installations, and offline package installations.
 - Repair inherited `EVOT_SESSION_HOOK` values pointing to removed evot-herdr launchers in terminal wrapper mode; preserve existing legacy installations and unrelated custom hooks.

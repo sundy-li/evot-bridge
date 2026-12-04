@@ -17,6 +17,12 @@ try {
   assert(packed.files.some(file => file.path === 'dist/index.js'))
   assert(packed.files.some(file => file.path === 'dist/process.js'))
   assert(packed.files.some(file => file.path === 'dist/app.js'))
+  assert(packed.files.some(file => file.path === 'dist/models.js'))
+  assert(packed.files.some(file => file.path === 'dist/acp-probe.js'))
+  for (const path of ['orca-plugin.json', 'README.md', 'src/worker.ts', 'src/panel.tsx', 'src/acp.ts', 'src/protocol.ts']) {
+    assert(packed.files.some(file => file.path === `plugins/evot-chat/${path}`))
+  }
+  assert(!packed.files.some(file => file.path.includes('/.orca/')))
   assert.deepEqual(packed.files.filter(file => file.path.startsWith('bin/')).map(file => file.path), ['bin/evot-bridge'])
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   assert.deepEqual(manifest.bin, { 'evot-bridge': './bin/evot-bridge' })
@@ -67,6 +73,9 @@ process.exit(result.status ?? 1);
   }
   const run = args => spawnSync(process.execPath, [installed, ...args], { env, encoding: 'utf8', timeout: 10_000 })
   assert.equal(run(['--help']).status, 23, 'installed wrapper must preserve exit status')
+  const modelsHelp = run(['models', '--help'])
+  assert.equal(modelsHelp.status, 0, modelsHelp.stderr)
+  assert(modelsHelp.stdout.includes('models sync'), 'installed model-sync command must load without development tools')
   const result = run(['--resume', 'saved-package-session'])
   assert.equal(result.status, 0, result.stderr || String(result.error))
   const commands = (await readFile(capture, 'utf8')).trim().split('\n').map(line => JSON.parse(line))

@@ -18,9 +18,10 @@ import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { queryCommand, spawnCommand, terminateProcessTree } from './process.js'
+import { runModels } from './models.js'
 import {
   bridgeReporter, EvotBridgeAppAdapter, parentTerminalReporter, startAppBridge,
-  type SessionAdapter,
+  type AppProfile, type SessionAdapter,
 } from './app.js'
 
 export type SessionHookState = 'working' | 'blocked' | 'idle'
@@ -538,16 +539,31 @@ export function isAppTerminal(env: NodeJS.ProcessEnv): boolean {
   return !!clean(env.HC_TERMINAL_ID) && !clean(env.HERDR_PANE_ID)
 }
 
+/** Orca exports a pane key into every terminal it spawns. A Herdr pane or hc
+ * terminal nested inside Orca is the innermost terminal, so it wins.
+ */
+export function isOrcaTerminal(env: NodeJS.ProcessEnv): boolean {
+  return !!clean(env.ORCA_PANE_KEY) && !clean(env.HERDR_PANE_ID) && !clean(env.HC_TERMINAL_ID)
+}
+
+/** The terminal that receives OSC 7501 reports, if any. */
+function oscTerminal(env: NodeJS.ProcessEnv): { profile: AppProfile, id: string } | undefined {
+  if (isAppTerminal(env)) return { profile: 'herdr-app', id: clean(env.HC_TERMINAL_ID)! }
+  if (isOrcaTerminal(env)) return { profile: 'orca', id: `orca:${clean(env.ORCA_PANE_KEY)}` }
+  return undefined
+}
+
 export function createSessionAdapter(env: NodeJS.ProcessEnv = process.env): SessionAdapter {
-  if (!isAppTerminal(env)) return new EvotBridgeAdapter({ env, discoverPane: true })
+  const terminal = oscTerminal(env)
+  if (!terminal) return new EvotBridgeAdapter({ env, discoverPane: true })
   try {
     const sequence = reserveSequenceBlock({ ...process.env, ...env })
     const timeout = positiveInteger(env.HERDR_COMMAND_TIMEOUT_MS, DEFAULT_HERDR_TIMEOUT_MS)
     const socket = bridgeSetting(env, 'APP_SOCKET')
-    const report = socket && bridgeSetting(env, 'APP_TERMINAL_ID') === env.HC_TERMINAL_ID
+    const report = socket && bridgeSetting(env, 'APP_TERMINAL_ID') === terminal.id
       ? bridgeReporter(socket, timeout)
       : parentTerminalReporter(env, timeout)
-    return new EvotBridgeAppAdapter(report, sequence)
+    return new EvotBridgeAppAdapter(report, sequence, terminal.profile)
   } catch {
     return { async handle() {}, async close() {} }
   }
@@ -728,11 +744,12 @@ export async function runAcp(args: string[] = []): Promise<number> {
 }
 
 export async function runEvot(args: string[] = []): Promise<number> {
+  if (args[0] === 'models') return runModels(args.slice(1))
   if (args[0] === 'acp') return runAcp(args.slice(1))
   const env = { ...process.env }
   const configuredHook = clean(env.EVOT_SESSION_HOOK)
   if (!configuredHook || isMissingLegacyHook(configuredHook, env)) env.EVOT_SESSION_HOOK = EXECUTABLE_PATH
-  if (!clean(env.HERDR_PANE_ID) && !isAppTerminal(env)) {
+  if (!clean(env.HERDR_PANE_ID) && !oscTerminal(env)) {
     const paneId = currentPaneId(env)
     if (paneId) env.HERDR_PANE_ID = paneId
   }
@@ -744,7 +761,8 @@ export async function runEvot(args: string[] = []): Promise<number> {
     env.EVOT_HERDR_ENV_FILE = envFile
   }
   let bridge: Awaited<ReturnType<typeof startAppBridge>> | undefined
-  if (isAppTerminal(env)) {
+  const terminal = oscTerminal(env)
+  if (terminal) {
     // Never reuse an outer wrapper's socket (for example in a nested hc run).
     clearAppBridgeEnv(env)
     const output = process.stdout.isTTY ? process.stdout : process.stderr.isTTY ? process.stderr : undefined
@@ -752,7 +770,7 @@ export async function runEvot(args: string[] = []): Promise<number> {
       try {
         bridge = await startAppBridge(text => { writeSync(output.fd, text) })
         env.EVOT_BRIDGE_APP_SOCKET = env.EVOT_HERDR_APP_SOCKET = bridge.path
-        env.EVOT_BRIDGE_APP_TERMINAL_ID = env.EVOT_HERDR_APP_TERMINAL_ID = env.HC_TERMINAL_ID
+        env.EVOT_BRIDGE_APP_TERMINAL_ID = env.EVOT_HERDR_APP_TERMINAL_ID = terminal.id
       } catch { /* A failed bridge must not stop evot. */ }
     }
   }

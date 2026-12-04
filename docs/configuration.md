@@ -12,6 +12,7 @@ Most installations only need `evot-bridge` for terminal integration or `evot-bri
 | `EVOT_SESSION_HOOK` | Package's `bin/evot-bridge` | Hook passed to terminal evot. Custom values are preserved, except removed pre-rename launchers described below. ACP mode removes it. |
 | `HERDR_PANE_ID` | Discover current legacy pane | Explicit legacy pane identifier; takes precedence over App detection. |
 | `HC_TERMINAL_ID` | Supplied by `hc` | Selects App/core reporting without an explicit legacy pane. Do not set manually. |
+| `ORCA_PANE_KEY` | Supplied by Orca | Selects [Orca](orca.md) reporting when neither `HERDR_PANE_ID` nor `HC_TERMINAL_ID` is set. Do not set manually. |
 | `HERDR_BIN_PATH` | `herdr` | Legacy Herdr executable path or command name; not required for herdr-app. |
 | `HERDR_COMMAND_TIMEOUT_MS` | `2000` | Positive integer timeout for legacy pane discovery, capability detection, and each Herdr update. Timed-out process trees are terminated. |
 | `EVOT_BRIDGE_RESUME_COMMAND` | `evot-bridge` | Plain command name on PATH for legacy restore. Set to `evot` only if the restored shell already configures the hook. Absolute executable paths are not portable restore commands. |

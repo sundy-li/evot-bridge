@@ -25,6 +25,17 @@ pnpm run typecheck
 pnpm test --no-file-parallelism
 ```
 
+The Orca plugin uses a separate host-provided test runner (it is excluded from Vitest):
+
+```bash
+orca plugin types plugins/evot-chat --json
+npx tsc -p plugins/evot-chat --noEmit
+npm run test:orca
+npm run check:orca
+```
+
+These commands need an installed Orca CLI. Plugin tests use a local mock ACP agent, not a live model. See [evot Chat](../plugins/evot-chat/README.md) for loading, consent, and runtime verification.
+
 TypeScript compiles during `prepare`, `build`, and `prepack`. The CLI runs compiled `dist/` files, not TypeScript. Vitest runs on Node.js; Bun is not required.
 
 ## Installation and packaging checks
@@ -34,7 +45,7 @@ TypeScript compiles during `prepare`, `build`, and `prepack`. The CLI runs compi
 - `npm run test:source` snapshots source inputs into a temporary Git repository, then clones, installs, and links it without prebuilt `dist/` or `node_modules/`. It also checks installed documentation. Git and npm registry access for build-time dependencies are required.
 - Both installation checks use temporary prefixes; they do not change your global installation or publish anything.
 
-To inspect a tarball manually, run `npm pack`. It includes `bin/`, compiled `dist/`, README, changelog, and `docs/`, with no runtime dependency on development tools. There is no npm registry release; the supported user install is a [GitHub source checkout](installation.md).
+To inspect a tarball manually, run `npm pack`. It includes `bin/`, compiled `dist/`, README, changelog, `docs/`, and the source-loaded `plugins/evot-chat/`, with no runtime dependency on development tools. There is no npm registry release; the supported user install is a [GitHub source checkout](installation.md).
 
 ## Coverage
 
@@ -49,11 +60,14 @@ Source links open the GitHub checkout, since source/test files are not shipped i
 | File | Responsibility |
 | --- | --- |
 | [`src/index.ts`](https://github.com/sundy-li/evot-bridge/blob/main/src/index.ts) | Adapter selection, event validation, resume registration, wrapper logic, and ACP dispatch. |
-| [`src/app.ts`](https://github.com/sundy-li/evot-bridge/blob/main/src/app.ts) | OSC 7501 mapping, private terminal bridge, sequence fencing, and POSIX parent-terminal fallback. |
+| [`src/app.ts`](https://github.com/sundy-li/evot-bridge/blob/main/src/app.ts) | herdr-app and Orca OSC 7501 mapping, private terminal bridge, sequence fencing, and POSIX parent-terminal fallback. |
+| [`src/models.ts`](https://github.com/sundy-li/evot-bridge/blob/main/src/models.ts) | Opt-in T3 model synchronization, history, safe settings updates, and polling. |
+| [`src/acp-probe.ts`](https://github.com/sundy-li/evot-bridge/blob/main/src/acp-probe.ts) | Bounded temporary ACP discovery and native alias validation, without prompts. |
+| [`tests/models.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/models.test.ts) | Dynamic catalogs, historical IDs, settings preservation, failures, and watcher shutdown. |
 | [`src/process.ts`](https://github.com/sundy-li/evot-bridge/blob/main/src/process.ts) | Process execution, bounded queries, signal status, and process-tree cleanup. |
 | [`bin/evot-bridge`](https://github.com/sundy-li/evot-bridge/blob/main/bin/evot-bridge) | Single terminal/hook/ACP entry point. |
 | [`tests/adapter.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/adapter.test.ts) | Lifecycle and process regressions. |
-| [`tests/app.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/app.test.ts) | App lifecycle, bridge failures, detached hooks, and real PTY coverage. |
+| [`tests/app.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/app.test.ts) | herdr-app and Orca lifecycle, bridge failures, detached hooks, and real PTY coverage. |
 | [`tests/acp.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/acp.test.ts) | Clean stdio, hook/OSC isolation, argv, failures, and shutdown. |
 | [`tests/compat.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/compat.test.ts) | Legacy aliases, new-name precedence, and cross-version fencing. |
 | [`tests/resume.test.ts`](https://github.com/sundy-li/evot-bridge/blob/main/tests/resume.test.ts) | Restore argv, capability checks, config preservation, and older CLI support. |

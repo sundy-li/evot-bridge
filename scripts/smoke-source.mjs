@@ -16,7 +16,7 @@ try {
   const source = join(temporary, 'source')
   await mkdir(source)
   // Deliberately include only source/build inputs, never dist or node_modules.
-  for (const path of ['package.json', 'README.md', 'CHANGELOG.md', 'tsconfig.json', 'tsconfig.build.json', 'src', 'bin', 'docs', 'scripts/check-docs.mjs']) {
+  for (const path of ['package.json', 'README.md', 'CHANGELOG.md', 'tsconfig.json', 'tsconfig.build.json', 'src', 'bin', 'docs', 'plugins/evot-chat', 'scripts/check-docs.mjs']) {
     await mkdir(dirname(join(source, path)), { recursive: true })
     await cp(join(root, path), join(source, path), { recursive: true })
   }
@@ -41,7 +41,7 @@ try {
   const installed = join(modules, '@evotai', 'evot-bridge')
   await checkDocs(installed)
   run(npm, ['run', 'test:docs'], checkout)
-  for (const path of ['dist/index.js', 'dist/app.js', 'dist/process.js', 'bin/evot-bridge']) {
+  for (const path of ['dist/index.js', 'dist/app.js', 'dist/process.js', 'dist/models.js', 'dist/acp-probe.js', 'bin/evot-bridge']) {
     await access(join(installed, path))
   }
   const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))

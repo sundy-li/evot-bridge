@@ -11,14 +11,20 @@ export interface SessionAdapter {
   close(): Promise<void>
 }
 
-type AppState = SessionHookState | 'clear'
+/** herdr-app keeps the original idle/working/blocked mapping. Orca also
+ * understands OSC 7501 `done`/`error` and `kind`, which it uses for unread
+ * turn results and for treating approvals as "waiting" rather than "blocked".
+ */
+export type AppProfile = 'herdr-app' | 'orca'
+type AppState = SessionHookState | 'done' | 'error' | 'clear'
 export interface AppReport {
   state: AppState
+  kind?: 'permission'
   message?: string
   sequence: string
 }
 export type AppReporter = (report: AppReport) => Promise<boolean>
-const STATES = new Set(['idle', 'working', 'blocked', 'clear'])
+const STATES = new Set(['idle', 'working', 'blocked', 'done', 'error', 'clear'])
 const MAX_MESSAGE_BYTES = 4096
 const MAX_REPORT_BYTES = 32768
 
@@ -31,7 +37,9 @@ function boundedMessage(message: string | undefined): string | undefined {
 
 /** OSC 7501 text fields are base64, not shell/terminal-escaped text. */
 export function encodeAppReport(report: AppReport): string {
-  const fields = [`state=${report.state}`, 'app=evot']
+  const fields = [`state=${report.state}`]
+  if (report.state === 'blocked' && report.kind === 'permission') fields.push('kind=permission')
+  fields.push('app=evot')
   const message = boundedMessage(report.message)
   if (message) {
     fields.push(`msg=${Buffer.from(message).toString('base64')}`)
@@ -44,9 +52,14 @@ export class EvotBridgeAppAdapter implements SessionAdapter {
   private lastReport: string | undefined
   private releaseNeeded = false
 
-  constructor(private readonly report: AppReporter, private readonly sequenceBase: bigint) {}
+  constructor(
+    private readonly report: AppReporter,
+    private readonly sequenceBase: bigint,
+    private readonly profile: AppProfile = 'herdr-app',
+  ) {}
 
   async handle(event: SessionHookEvent): Promise<void> {
+    const orca = this.profile === 'orca'
     switch (event.event) {
       case 'session_started':
         this.lastReport = undefined
@@ -54,8 +67,8 @@ export class EvotBridgeAppAdapter implements SessionAdapter {
         break
       case 'run_started': await this.send('working', event.message); break
       case 'state_changed': if (event.state) await this.send(event.state, event.message); break
-      case 'run_finished': await this.send('idle'); break
-      case 'run_failed': await this.send('idle', event.message); break
+      case 'run_finished': await (orca ? this.send('done', event.message) : this.send('idle')); break
+      case 'run_failed': await this.send(orca ? 'error' : 'idle', event.message); break
       case 'session_ended':
         if (event.reason !== 'session_changed') await this.close()
         break
@@ -69,6 +82,8 @@ export class EvotBridgeAppAdapter implements SessionAdapter {
 
   private async send(state: AppState, message?: string): Promise<boolean> {
     const normalized = boundedMessage(message)
+    // evot only blocks on tool approval.
+    const kind = this.profile === 'orca' && state === 'blocked' ? 'permission' as const : undefined
     const key = JSON.stringify([state, normalized])
     if (key === this.lastReport) return true
     if (state !== 'clear') this.releaseNeeded = true
@@ -77,7 +92,10 @@ export class EvotBridgeAppAdapter implements SessionAdapter {
     if (++this.offset >= 1_000_000n) return false
     let success = false
     try {
-      success = await this.report({ state, message: normalized, sequence: String(this.sequenceBase + this.offset) })
+      success = await this.report({
+        state, ...(kind ? { kind } : {}), message: normalized,
+        sequence: String(this.sequenceBase + this.offset),
+      })
     } catch { /* Integration failure must never affect evot. */ }
     if (success) this.lastReport = key
     return success
@@ -119,7 +137,8 @@ export async function startAppBridge(write: (text: string) => void): Promise<{
         const report = JSON.parse(data.slice(0, newline)) as AppReport
         if (!closing && STATES.has(report.state)
           && typeof report.sequence === 'string' && /^\d{1,19}$/.test(report.sequence)
-          && (report.message === undefined || typeof report.message === 'string')) {
+          && (report.message === undefined || typeof report.message === 'string')
+          && (report.kind === undefined || report.kind === 'permission')) {
           const sequence = BigInt(report.sequence)
           if (sequence > latest && sequence <= 9_223_372_036_854_775_807n) {
             write(encodeAppReport(report))

@@ -55,11 +55,11 @@ Malformed, unsupported, and semantically invalid lines are ignored without termi
 | `session_ended` | Release and clear state, except `reason: session_changed` (the replacement session keeps ownership). |
 | EOF / `SIGINT` / `SIGTERM` | Best-effort release after the hook has handled lifecycle activity. |
 
-Herdr-app/core uses the same working/blocked/idle mapping, with `state=clear` for exit cleanup. OSC reporting does not include session IDs or restore argv.
+Herdr-app/core uses the same working/blocked/idle mapping, with `state=clear` for exit cleanup. Orca reports `run_finished` as `done`, `run_failed` as `error`, and approval blocks with `kind=permission`; see [Orca](orca.md#what-orca-shows). OSC reporting does not include session IDs or restore argv.
 
 ## App reporting
 
-Herdr-app/core receives OSC 7501 reports with `app=evot`. Messages are UTF-8/base64 encoded and bounded.
+Herdr-app/core and Orca receive OSC 7501 reports with `app=evot`. Messages are UTF-8/base64 encoded and bounded.
 
 A direct print from the hook cannot reliably reach the terminal: evot launches hooks detached with stdout/stderr discarded. The wrapper instead:
 

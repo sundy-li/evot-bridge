@@ -81,6 +81,14 @@ If the log contains `ERR_MODULE_NOT_FOUND` for `~/.local/dist/index.js`, a copie
 
 For other failures, verify that Node.js and evot are accessible to T3, that `acp` is a separate argument, and that any `--env-file` path is absolute and readable.
 
+### “The agent did not accept the model …”
+
+T3 validates a thread's selected model against the current ACP model list before sending it to evot. If a cloud catalog regrouped providers, an old `provider:model` ID can fail this check even when native evot still resolves it to the same model.
+
+Enable [periodic model synchronization](model-sync.md) to update the T3 list and retain native-validated historical IDs automatically. For an ID that expired before synchronization started, seed it once with `--legacy-model`. No evot changes or ACP stream rewriting are needed.
+
+Alternatively, refresh the provider and reselect the currently advertised ID for the same model in the affected thread. Refreshing alone does not rewrite an existing thread's saved model selection. If evot no longer serves that model, neither synchronization nor a refresh can restore it.
+
 ### Old provider command after renaming
 
 Replace `evot-herdr` or the former `evot-t3code` shortcut with Executable **`evot-bridge`** and one argument row **`acp`**. See the [migration checklist](configuration.md#migration-from-evot-herdr).
