@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 2,
+  "id": "evot-chat",
+  "name": "evot Chat",
+  "version": "0.1.0",
+  "description": "Independent evot ACP chat: streaming, models, tool approvals and local workspace sessions. No terminals.",
+  "engines": { "orca": ">=1.4.248" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [{ "id": "evot-chat", "title": "evot Chat", "icon": "bot", "entry": "src/panel.tsx", "ui": "components" }],
+    "statusBarItems": [{ "id": "connection", "text": "evot Chat", "icon": "bot", "tooltip": "Independent ACP chat in the evot Chat sidebar panel" }],
+    "settings": [
+      { "key": "command", "title": "evot-bridge executable", "type": "string", "default": "evot-bridge", "description": "Executable path only, not a shell command. Use an absolute path if Orca cannot find it." },
+      { "key": "evotPath", "title": "evot executable (optional)", "type": "string", "default": "", "description": "Sets EVOT_BIN_PATH for the ACP child. No credentials are copied." },
+      { "key": "envFile", "title": "evot env file (optional)", "type": "string", "default": "", "description": "Absolute path passed as a literal --env-file argument. Changes apply on reconnect." }
+    ]
+  },
+  "capabilities": [{ "kind": "workspace:read" }, { "kind": "storage:own" }, { "kind": "settings:own" }]
+}
